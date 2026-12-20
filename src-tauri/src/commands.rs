@@ -636,6 +636,10 @@ pub async fn execute_plan(app: AppHandle, state: State<'_, AppState>, plan_id: S
     };
 
     if let AfterExec::Onboarding(cfg) = &pending.after {
+        let (root, template) = library(cfg)?;
+        if !root.is_dir() || template.dirs_to_create().iter().any(|dir| !from_rel(&root, dir).is_dir()) {
+            return Err("stale".into());
+        }
         state.save_config(cfg)?;
         allow_scope(&app, cfg);
         restart_watcher(&app, &state, cfg);

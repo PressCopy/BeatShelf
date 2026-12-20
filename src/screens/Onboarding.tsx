@@ -40,6 +40,7 @@ export function Onboarding() {
   const refreshApp = useStore((s) => s.refreshApp);
   const notify = useStore((s) => s.notify);
   const [step, setStep] = useState(1);
+  const [creating, setCreating] = useState(false);
   const [lang, setLang] = useState<Lang>((i18n.language as Lang) || "ru");
   const [root, setRoot] = useState<string | null>(null);
   const [fl, setFl] = useState<string[]>([]);
@@ -59,7 +60,8 @@ export function Onboarding() {
   }, [step, root, templateId]);
 
   const create = async () => {
-    if (!root) return;
+    if (!root || creating) return;
+    setCreating(true);
     try {
       const plan = await api.planCreateLibrary({
         root,
@@ -69,9 +71,19 @@ export function Onboarding() {
         lang,
         label: t("onboarding.createLabel"),
       });
-      showPlan(plan, () => void refreshApp());
+      if (plan.steps.length === 0 && plan.blockers.length === 0 && plan.warnings.length === 0) {
+        // The folders already exist. Finish setup so the backend saves the
+        // selected configuration and indexes the existing library.
+        await api.executePlan(plan.id);
+        await refreshApp();
+      } else {
+        showPlan(plan, () => void refreshApp());
+      }
     } catch (e) {
-      notify(errorText(e), "error");
+      const message = errorText(e);
+      notify(message === "stale" ? t("plan.stale") : message, "error");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -164,11 +176,11 @@ export function Onboarding() {
         </div>
 
         <footer className="mt-6 flex justify-between">
-          <Button onClick={() => setStep(step - 1)} disabled={step === 1}>{t("common.back")}</Button>
+          <Button onClick={() => setStep(step - 1)} disabled={step === 1 || creating}>{t("common.back")}</Button>
           {step < 3 ? (
             <Button tone="primary" onClick={() => setStep(step + 1)} disabled={step === 1 && !root}>{t("common.next")}</Button>
           ) : (
-            <Button tone="primary" onClick={() => void create()}>{t("onboarding.create")}</Button>
+            <Button tone="primary" disabled={creating} onClick={() => void create()}>{t("onboarding.create")}</Button>
           )}
         </footer>
       </main>
